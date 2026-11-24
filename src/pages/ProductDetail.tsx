@@ -132,6 +132,7 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
     );
   };
 
+  // Add selected product variant to cart
   const handleAddToCart = () => {
     if (
       !STOREFRONT_CONFIG.allowAddToCart ||
@@ -144,6 +145,15 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
     addToCart(
       {
         productId: product.id,
+
+        // Only pass genuine Supabase variant UUIDs.
+        // Local prototype IDs must never be used for stock reservation.
+        productVariantId:
+          activeVariant && !activeVariant.isPrototype
+            ? activeVariant.id
+            : null,
+
+        availableStock,
         name: product.name,
         price: product.price,
         size: selectedSize,

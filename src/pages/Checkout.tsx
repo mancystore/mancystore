@@ -1,4 +1,3 @@
-
 import React, { useState } from 'react';
 import {
   ArrowLeft,
@@ -11,14 +10,9 @@ import {
 
 import { useCart } from '../context/CartContext';
 import { STOREFRONT_CONFIG } from '../config/storefront.config';
+import { supabase } from '../lib/supabase';
 import { Button } from '../components/Button';
 import { ImageWithFallback } from '../components/ImageWithFallback';
-
-interface CheckoutProps {
-  onBackToCart: () => void;
-  onContinueShopping: () => void;
-  onSubmitOrder: (customerDetails: CustomerDetails) => void;
-}
 
 export interface CustomerDetails {
   fullName: string;
@@ -30,6 +24,25 @@ export interface CustomerDetails {
   state: string;
   postalCode: string;
   notes: string;
+}
+
+export interface OrderCreationResult {
+  success: boolean;
+  order_id: string;
+  order_number: string;
+  tracking_token: string;
+  subtotal: number;
+  stock_reservation_status: string;
+  stock_reservation_expires_at: string;
+}
+
+interface CheckoutProps {
+  onBackToCart: () => void;
+  onContinueShopping: () => void;
+  onSubmitOrder: (
+    customerDetails: CustomerDetails,
+    orderResult?: OrderCreationResult
+  ) => void;
 }
 
 const INITIAL_FORM_DATA: CustomerDetails = {
@@ -59,6 +72,8 @@ export const Checkout: React.FC<CheckoutProps> = ({
 
   const [phoneError, setPhoneError] = useState('');
   const [postcodeError, setPostcodeError] = useState('');
+  const [submitError, setSubmitError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const isCheckoutEnabled =
     STOREFRONT_CONFIG.allowCheckout;
@@ -73,11 +88,18 @@ export const Checkout: React.FC<CheckoutProps> = ({
     }));
   };
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (
+    event: React.FormEvent<HTMLFormElement>
+  ) => {
     event.preventDefault();
+
+    if (isSubmitting) {
+      return;
+    }
 
     setPhoneError('');
     setPostcodeError('');
+    setSubmitError('');
 
     const normalizedPhone = formData.phone.replace(/[\s-]/g, '');
     const normalizedPostcode = formData.postalCode.trim();
@@ -94,11 +116,81 @@ export const Checkout: React.FC<CheckoutProps> = ({
       return;
     }
 
-    onSubmitOrder({
-      ...formData,
-      phone: normalizedPhone,
-      postalCode: normalizedPostcode,
-    });
+    // Only real Supabase variants can be submitted to the order RPC.
+    const invalidItems = items.filter(
+      (item) => !item.productVariantId
+    );
+
+    if (invalidItems.length > 0) {
+      setSubmitError(
+        'One or more items in your bag are still using demonstration catalogue data. Please refresh the catalogue and try again.'
+      );
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      const rpcItems = items.map((item) => ({
+        variant_id: item.productVariantId,
+        quantity: item.quantity,
+      }));
+
+      const { data, error } = await supabase.rpc(
+        'create_order_with_stock_reservation',
+        {
+          p_customer_name: formData.fullName.trim(),
+          p_email: formData.email.trim().toLowerCase(),
+          p_phone: normalizedPhone,
+          p_address_line_1: formData.addressLine1.trim(),
+          p_address_line_2:
+            formData.addressLine2.trim() || null,
+          p_city: formData.city.trim(),
+          p_state: formData.state.trim(),
+          p_postal_code: normalizedPostcode,
+          p_notes: formData.notes.trim() || null,
+          p_items: rpcItems,
+        }
+      );
+
+      if (error) {
+        throw new Error(
+          error.message || 'Unable to create your order.'
+        );
+      }
+
+      if (!data || !data.success) {
+        throw new Error(
+          'The order could not be created. Please try again.'
+        );
+      }
+
+      const orderResult =
+        data as OrderCreationResult;
+
+      onSubmitOrder(
+        {
+          ...formData,
+          phone: normalizedPhone,
+          postalCode: normalizedPostcode,
+        },
+        orderResult
+      );
+    } catch (error) {
+      console.error(
+        'Checkout order creation failed:',
+        error
+      );
+
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Unable to create your order. Please try again.';
+
+      setSubmitError(message);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const inputClassName =
@@ -117,7 +209,8 @@ export const Checkout: React.FC<CheckoutProps> = ({
         </h1>
 
         <p className="text-sm text-[#777777] mt-3 mb-8">
-          Add something from the catalogue before proceeding to checkout.
+          Add something from the catalogue before proceeding
+          to checkout.
         </p>
 
         <Button onClick={onContinueShopping}>
@@ -141,7 +234,10 @@ export const Checkout: React.FC<CheckoutProps> = ({
           Checkout is currently disabled for this storefront.
         </p>
 
-        <Button variant="outline" onClick={onBackToCart}>
+        <Button
+          variant="outline"
+          onClick={onBackToCart}
+        >
           <ArrowLeft className="w-4 h-4 mr-2" />
           Return to Shopping Bag
         </Button>
@@ -158,7 +254,8 @@ export const Checkout: React.FC<CheckoutProps> = ({
           <button
             type="button"
             onClick={onBackToCart}
-            className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-widest text-[#777777] hover:text-[#111111] transition-colors mb-6"
+            disabled={isSubmitting}
+            className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-widest text-[#777777] hover:text-[#111111] transition-colors mb-6 disabled:opacity-50"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Return to Shopping Bag
@@ -191,12 +288,25 @@ export const Checkout: React.FC<CheckoutProps> = ({
             </p>
 
             <p className="text-xs text-[#D0CEC8] leading-relaxed">
-              This checkout is for storefront testing only. No real
-              payments, financial transactions or fulfilment orders
-              will be processed.
+              This checkout is for storefront testing only.
+              No real payments, financial transactions or
+              fulfilment orders will be processed.
             </p>
           </div>
         </div>
+
+        {/* Submission Error */}
+        {submitError && (
+          <div className="bg-red-50 border border-red-200 text-red-800 p-4 mb-8">
+            <p className="text-[10px] font-mono uppercase tracking-widest font-bold mb-1">
+              Order Could Not Be Created
+            </p>
+
+            <p className="text-xs leading-relaxed">
+              {submitError}
+            </p>
+          </div>
+        )}
 
         <form onSubmit={handleSubmit}>
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14">
@@ -227,10 +337,14 @@ export const Checkout: React.FC<CheckoutProps> = ({
                       maxLength={100}
                       value={formData.fullName}
                       onChange={(event) =>
-                        updateField('fullName', event.target.value)
+                        updateField(
+                          'fullName',
+                          event.target.value
+                        )
                       }
                       placeholder="Enter recipient's full name"
                       className={inputClassName}
+                      disabled={isSubmitting}
                     />
                   </div>
 
@@ -246,10 +360,14 @@ export const Checkout: React.FC<CheckoutProps> = ({
                       maxLength={254}
                       value={formData.email}
                       onChange={(event) =>
-                        updateField('email', event.target.value)
+                        updateField(
+                          'email',
+                          event.target.value
+                        )
                       }
                       placeholder="name@example.com"
                       className={inputClassName}
+                      disabled={isSubmitting}
                     />
                   </div>
 
@@ -265,10 +383,14 @@ export const Checkout: React.FC<CheckoutProps> = ({
                       maxLength={20}
                       value={formData.phone}
                       onChange={(event) =>
-                        updateField('phone', event.target.value)
+                        updateField(
+                          'phone',
+                          event.target.value
+                        )
                       }
                       placeholder="+60 12 345 6789"
                       className={inputClassName}
+                      disabled={isSubmitting}
                     />
 
                     {phoneError && (
@@ -303,10 +425,14 @@ export const Checkout: React.FC<CheckoutProps> = ({
                       maxLength={150}
                       value={formData.addressLine1}
                       onChange={(event) =>
-                        updateField('addressLine1', event.target.value)
+                        updateField(
+                          'addressLine1',
+                          event.target.value
+                        )
                       }
                       placeholder="House number, street name"
                       className={inputClassName}
+                      disabled={isSubmitting}
                     />
                   </div>
 
@@ -321,10 +447,14 @@ export const Checkout: React.FC<CheckoutProps> = ({
                       maxLength={150}
                       value={formData.addressLine2}
                       onChange={(event) =>
-                        updateField('addressLine2', event.target.value)
+                        updateField(
+                          'addressLine2',
+                          event.target.value
+                        )
                       }
                       placeholder="Apartment, unit, building (optional)"
                       className={inputClassName}
+                      disabled={isSubmitting}
                     />
                   </div>
 
@@ -341,10 +471,14 @@ export const Checkout: React.FC<CheckoutProps> = ({
                         maxLength={80}
                         value={formData.city}
                         onChange={(event) =>
-                          updateField('city', event.target.value)
+                          updateField(
+                            'city',
+                            event.target.value
+                          )
                         }
                         placeholder="City or town"
                         className={inputClassName}
+                        disabled={isSubmitting}
                       />
                     </div>
 
@@ -358,18 +492,26 @@ export const Checkout: React.FC<CheckoutProps> = ({
                         autoComplete="address-level1"
                         value={formData.state}
                         onChange={(event) =>
-                          updateField('state', event.target.value)
+                          updateField(
+                            'state',
+                            event.target.value
+                          )
                         }
                         className={inputClassName}
+                        disabled={isSubmitting}
                       >
                         <option value="">Select state</option>
                         <option value="Johor">Johor</option>
                         <option value="Kedah">Kedah</option>
                         <option value="Kelantan">Kelantan</option>
-                        <option value="Kuala Lumpur">Kuala Lumpur</option>
+                        <option value="Kuala Lumpur">
+                          Kuala Lumpur
+                        </option>
                         <option value="Labuan">Labuan</option>
                         <option value="Melaka">Melaka</option>
-                        <option value="Negeri Sembilan">Negeri Sembilan</option>
+                        <option value="Negeri Sembilan">
+                          Negeri Sembilan
+                        </option>
                         <option value="Pahang">Pahang</option>
                         <option value="Penang">Penang</option>
                         <option value="Perak">Perak</option>
@@ -378,7 +520,9 @@ export const Checkout: React.FC<CheckoutProps> = ({
                         <option value="Sabah">Sabah</option>
                         <option value="Sarawak">Sarawak</option>
                         <option value="Selangor">Selangor</option>
-                        <option value="Terengganu">Terengganu</option>
+                        <option value="Terengganu">
+                          Terengganu
+                        </option>
                       </select>
                     </div>
 
@@ -395,10 +539,14 @@ export const Checkout: React.FC<CheckoutProps> = ({
                         maxLength={5}
                         value={formData.postalCode}
                         onChange={(event) =>
-                          updateField('postalCode', event.target.value)
+                          updateField(
+                            'postalCode',
+                            event.target.value
+                          )
                         }
                         placeholder="5-digit postcode"
                         className={inputClassName}
+                        disabled={isSubmitting}
                       />
 
                       {postcodeError && (
@@ -422,10 +570,14 @@ export const Checkout: React.FC<CheckoutProps> = ({
                   maxLength={500}
                   value={formData.notes}
                   onChange={(event) =>
-                    updateField('notes', event.target.value)
+                    updateField(
+                      'notes',
+                      event.target.value
+                    )
                   }
                   placeholder="Delivery instructions or additional information (optional)"
                   className={`${inputClassName} resize-y`}
+                  disabled={isSubmitting}
                 />
 
                 <p className="text-[10px] font-mono text-[#858585] text-right">
@@ -437,13 +589,15 @@ export const Checkout: React.FC<CheckoutProps> = ({
             {/* Order Summary */}
             <aside className="lg:col-span-5">
               <div className="lg:sticky lg:top-28 bg-white border border-[#111111]/12">
+
                 <div className="p-5 border-b border-[#111111]/10">
                   <h2 className="text-sm font-display font-bold uppercase tracking-wider text-[#111111]">
                     Order Summary
                   </h2>
 
                   <p className="text-[10px] font-mono text-[#858585] mt-1">
-                    {items.length} {items.length === 1 ? 'ITEM' : 'ITEMS'}
+                    {items.length}{' '}
+                    {items.length === 1 ? 'ITEM' : 'ITEMS'}
                   </p>
                 </div>
 
@@ -478,7 +632,9 @@ export const Checkout: React.FC<CheckoutProps> = ({
                         </div>
 
                         <p className="text-xs font-mono font-semibold text-[#111111] mt-2">
-                          {formatPrice(item.price * item.quantity)}
+                          {formatPrice(
+                            item.price * item.quantity
+                          )}
                         </p>
                       </div>
                     </div>
@@ -513,8 +669,8 @@ export const Checkout: React.FC<CheckoutProps> = ({
                   </div>
 
                   <p className="text-[10px] text-[#858585] leading-relaxed">
-                    Shipping charges and final order details are not
-                    confirmed in this demonstration.
+                    Shipping charges and final order details
+                    are not confirmed in this demonstration.
                   </p>
                 </div>
 
@@ -523,10 +679,17 @@ export const Checkout: React.FC<CheckoutProps> = ({
                     type="submit"
                     fullWidth
                     size="lg"
-                    disabled={items.length === 0}
+                    disabled={
+                      items.length === 0 || isSubmitting
+                    }
                   >
-                    Submit Demonstration Order
-                    <ArrowRight className="w-4 h-4 ml-2" />
+                    {isSubmitting
+                      ? 'Creating Order...'
+                      : 'Submit Demonstration Order'}
+
+                    {!isSubmitting && (
+                      <ArrowRight className="w-4 h-4 ml-2" />
+                    )}
                   </Button>
 
                   <Button
@@ -534,6 +697,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
                     variant="outline"
                     fullWidth
                     onClick={onBackToCart}
+                    disabled={isSubmitting}
                   >
                     Return to Shopping Bag
                   </Button>

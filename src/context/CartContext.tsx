@@ -16,10 +16,12 @@ interface CartContextType {
   addToCart: (
     item: {
       productId: string;
+      productVariantId?: string | null;
       name: string;
       price: number;
       size: string;
       color: ProductColor;
+      availableStock?: number;
       image: string;
       slug: string;
     },
@@ -43,13 +45,18 @@ const CartContext = createContext<CartContextType | undefined>(undefined);
 
 const STORAGE_KEY = 'mnc_streetwear_cart_demo';
 
-// Retrieve available stock for a specific product variant.
+// ============================================
+// AVAILABLE STOCK
+// ============================================
+
 const getAvailableStock = (
   productId: string,
   size: string,
   colorName: string
 ): number => {
-  const product = PRODUCTS.find((item) => item.id === productId);
+  const product = PRODUCTS.find(
+    (item) => item.id === productId
+  );
 
   if (!product) {
     return 0;
@@ -68,7 +75,30 @@ const getAvailableStock = (
   return product.stockCount ?? 0;
 };
 
-// Validate stored cart data before hydrating from localStorage.
+// ============================================
+// CART ITEM STOCK
+// ============================================
+
+const getCartItemAvailableStock = (
+  item: CartItem
+): number => {
+  // Database-backed variants use their captured stock snapshot.
+  if (item.productVariantId) {
+    return Math.max(0, item.availableStock ?? 0);
+  }
+
+  // Prototype variants continue using local demonstration stock.
+  return getAvailableStock(
+    item.productId,
+    item.size,
+    item.color.name
+  );
+};
+
+// ============================================
+// CART ITEM VALIDATION
+// ============================================
+
 const isValidCartItem = (item: unknown): item is CartItem => {
   if (!item || typeof item !== 'object') {
     return false;
@@ -81,9 +111,27 @@ const isValidCartItem = (item: unknown): item is CartItem => {
       ? (value.color as Record<string, unknown>)
       : null;
 
+  const validVariantId =
+    value.productVariantId === undefined ||
+    value.productVariantId === null ||
+    (
+      typeof value.productVariantId === 'string' &&
+      value.productVariantId.length > 0
+    );
+
+  const validAvailableStock =
+    value.availableStock === undefined ||
+    (
+      typeof value.availableStock === 'number' &&
+      Number.isInteger(value.availableStock) &&
+      value.availableStock >= 0
+    );
+
   return (
     typeof value.id === 'string' &&
     typeof value.productId === 'string' &&
+    validVariantId &&
+    validAvailableStock &&
     typeof value.name === 'string' &&
     typeof value.price === 'number' &&
     Number.isFinite(value.price) &&
@@ -99,6 +147,10 @@ const isValidCartItem = (item: unknown): item is CartItem => {
     typeof value.slug === 'string'
   );
 };
+
+// ============================================
+// CART PROVIDER
+// ============================================
 
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -125,16 +177,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
         return [];
       }
 
-      // Remove invalid, unavailable and sold-out variants.
-      // Also correct saved quantities if they exceed available stock.
       return parsed
         .filter(isValidCartItem)
         .flatMap((item) => {
-          const availableStock = getAvailableStock(
-            item.productId,
-            item.size,
-            item.color.name
-          );
+          const availableStock = getCartItemAvailableStock(item);
 
           if (availableStock <= 0) {
             return [];
@@ -143,7 +189,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
           return [
             {
               ...item,
-              quantity: Math.min(item.quantity, availableStock),
+              quantity: Math.min(
+                item.quantity,
+                availableStock
+              ),
             },
           ];
         });
@@ -154,7 +203,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
 
-  // Synchronize cart storage with localStorage.
+  // ============================================
+  // LOCAL STORAGE SYNCHRONIZATION
+  // ============================================
+
   useEffect(() => {
     if (isStrictPreview) {
       setItems([]);
@@ -170,21 +222,28 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
     }
 
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(items)
+      );
     } catch {
       // Ignore LocalStorage quota errors.
     }
   }, [items, isStrictPreview]);
 
-  // Add item to shopping bag with stock validation.
-  // The drawer remains closed so customers can continue browsing.
+  // ============================================
+  // ADD TO CART
+  // ============================================
+
   const addToCart = (
     itemData: {
       productId: string;
+      productVariantId?: string | null;
       name: string;
       price: number;
       size: string;
       color: ProductColor;
+      availableStock?: number;
       image: string;
       slug: string;
     },
@@ -198,11 +257,17 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
       return;
     }
 
-    const availableStock = getAvailableStock(
-      itemData.productId,
-      itemData.size,
-      itemData.color.name
+    const isDatabaseVariant = Boolean(
+      itemData.productVariantId
     );
+
+    const availableStock = isDatabaseVariant
+      ? Math.max(0, itemData.availableStock ?? 0)
+      : getAvailableStock(
+          itemData.productId,
+          itemData.size,
+          itemData.color.name
+        );
 
     if (availableStock <= 0) {
       return;
@@ -219,8 +284,17 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
         const next = [...previous];
         const existingItem = next[existingIndex];
 
+        // Do not merge different database variants into one cart item.
+        if (
+          existingItem.productVariantId !==
+          (itemData.productVariantId ?? null)
+        ) {
+          return previous;
+        }
+
         next[existingIndex] = {
           ...existingItem,
+          availableStock,
           quantity: Math.min(
             existingItem.quantity + quantity,
             availableStock
@@ -235,21 +309,24 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
         {
           id: itemKey,
           productId: itemData.productId,
+          productVariantId: itemData.productVariantId ?? null,
           name: itemData.name,
           price: itemData.price,
           size: itemData.size,
           color: itemData.color,
           quantity: Math.min(quantity, availableStock),
+          availableStock,
           image: itemData.image,
           slug: itemData.slug,
         },
       ];
     });
-
-    // Do not automatically open the shopping bag drawer.
   };
 
-  // Update quantity without exceeding available variant stock.
+  // ============================================
+  // UPDATE QUANTITY
+  // ============================================
+
   const updateQuantity = (id: string, delta: number) => {
     if (
       !STOREFRONT_CONFIG.allowCartQuantityChanges ||
@@ -272,13 +349,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
             return null;
           }
 
-          // Only enforce stock limits when increasing quantity.
           if (delta > 0) {
-            const availableStock = getAvailableStock(
-              item.productId,
-              item.size,
-              item.color.name
-            );
+            const availableStock =
+              getCartItemAvailableStock(item);
 
             if (availableStock <= item.quantity) {
               return item;
@@ -286,7 +359,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
 
             return {
               ...item,
-              quantity: Math.min(nextQuantity, availableStock),
+              quantity: Math.min(
+                nextQuantity,
+                availableStock
+              ),
             };
           }
 
@@ -295,35 +371,51 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
             quantity: nextQuantity,
           };
         })
-        .filter((item): item is CartItem => item !== null)
+        .filter(
+          (item): item is CartItem => item !== null
+        )
     );
   };
 
-  // Remove an item from the shopping bag.
+  // ============================================
+  // REMOVE FROM CART
+  // ============================================
+
   const removeFromCart = (id: string) => {
     if (!STOREFRONT_CONFIG.allowCartQuantityChanges) {
       return;
     }
 
-    setItems((previous) => previous.filter((item) => item.id !== id));
+    setItems((previous) =>
+      previous.filter((item) => item.id !== id)
+    );
   };
 
-  // Clear all items from the bag.
+  // ============================================
+  // CLEAR CART
+  // ============================================
+
   const clearCart = () => {
     setItems([]);
   };
 
-  // Calculate cart subtotal in MYR.
+  // ============================================
+  // CART TOTALS
+  // ============================================
+
   const subtotal = items.reduce(
     (total, item) => total + item.price * item.quantity,
     0
   );
 
-  // Calculate total quantity of garments.
   const totalItems = items.reduce(
     (total, item) => total + item.quantity,
     0
   );
+
+  // ============================================
+  // CART DRAWER
+  // ============================================
 
   const openCartDrawer = () => {
     setIsCartDrawerOpen(true);
@@ -332,6 +424,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   const closeCartDrawer = () => {
     setIsCartDrawerOpen(false);
   };
+
+  // ============================================
+  // PROVIDER
+  // ============================================
 
   return (
     <CartContext.Provider
@@ -354,11 +450,17 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 };
 
+// ============================================
+// CART HOOK
+// ============================================
+
 export const useCart = () => {
   const context = useContext(CartContext);
 
   if (!context) {
-    throw new Error('useCart must be used within a CartProvider');
+    throw new Error(
+      'useCart must be used within a CartProvider'
+    );
   }
 
   return context;

@@ -7,7 +7,14 @@ import { useCart } from './hooks/useCart';
 import { PRODUCTS } from './data/products';
 import { COLLECTIONS } from './data/collections';
 
-import { ProductCategory, CartItem } from './types/product';
+import { supabase } from './lib/supabase';
+
+import {
+  Product,
+  ProductCategory,
+  ProductVariant,
+  CartItem,
+} from './types/product';
 
 import { AnnouncementBar } from './components/AnnouncementBar';
 import { Navbar } from './components/Navbar';
@@ -32,6 +39,25 @@ interface CompletedOrder {
   subtotal: number;
 }
 
+interface DatabaseProduct {
+  id: string;
+  product_code: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  price: number;
+}
+
+interface DatabaseVariant {
+  id: string;
+  product_id: string;
+  sku: string;
+  size: string;
+  color_name: string;
+  color_hex: string;
+  stock_count: number;
+}
+
 function AppContent() {
   const { items, subtotal, clearCart } = useCart();
 
@@ -45,12 +71,186 @@ function AppContent() {
 
   const [completedOrder, setCompletedOrder] = useState<CompletedOrder | null>(null);
 
-  // Scroll to top on page navigation
+  // Active storefront catalogue.
+  // Starts with local prototype products until Supabase data is loaded.
+  const [storeProducts, setStoreProducts] = useState<Product[]>(PRODUCTS);
+
+  // Load approved and active products from Supabase.
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadCatalogue = async () => {
+      try {
+        const { data: databaseProducts, error: productsError } =
+          await supabase
+            .from('products')
+            .select(
+              'id, product_code, name, slug, description, price'
+            )
+            .eq('is_active', true)
+            .eq('approval_status', 'approved');
+
+        if (productsError) {
+          throw productsError;
+        }
+
+        const approvedProducts =
+          (databaseProducts || []) as DatabaseProduct[];
+
+        // Keep the local prototype catalogue while the database
+        // contains no publicly available products.
+        if (approvedProducts.length === 0) {
+          if (isMounted) {
+            setStoreProducts(PRODUCTS);
+          }
+          return;
+        }
+
+        const productIds = approvedProducts.map(
+          (product) => product.id
+        );
+
+        const { data: databaseVariants, error: variantsError } =
+          await supabase
+            .from('product_variants')
+            .select(
+              'id, product_id, sku, size, color_name, color_hex, stock_count'
+            )
+            .in('product_id', productIds)
+            .eq('is_active', true);
+
+        if (variantsError) {
+          throw variantsError;
+        }
+
+        const variants =
+          (databaseVariants || []) as DatabaseVariant[];
+
+        // Map database products to their local presentation data.
+        // flatMap returns either a valid Product or an empty array,
+        // avoiding null values in the final Product[].
+        const mappedProducts: Product[] = approvedProducts.flatMap(
+          (databaseProduct): Product[] => {
+            const localProduct = PRODUCTS.find(
+              (product) =>
+                product.sku === databaseProduct.product_code
+            );
+
+            // Skip products without local presentation data.
+            if (!localProduct) {
+              return [];
+            }
+
+            const productVariants: ProductVariant[] = variants
+              .filter(
+                (variant) =>
+                  variant.product_id === databaseProduct.id
+              )
+              .map((variant) => ({
+                id: variant.id,
+                sku: variant.sku,
+                size: variant.size,
+                color: {
+                  name: variant.color_name,
+                  hex: variant.color_hex,
+                },
+                stockCount: variant.stock_count,
+                isPrototype: false,
+              }));
+
+            // Skip products without active variants.
+            if (productVariants.length === 0) {
+              return [];
+            }
+
+            const availableColours = Array.from(
+              new Map(
+                productVariants.map((variant) => [
+                  variant.color.name,
+                  variant.color,
+                ])
+              ).values()
+            );
+
+            const availableSizes = Array.from(
+              new Set(
+                productVariants.map((variant) => variant.size)
+              )
+            );
+
+            const totalStock = productVariants.reduce(
+              (total, variant) => total + variant.stockCount,
+              0
+            );
+
+            const databasePrice = Number(databaseProduct.price);
+
+            const mappedProduct: Product = {
+              ...localProduct,
+
+              // Preserve local IDs for existing storefront references.
+              id: localProduct.id,
+              slug: localProduct.slug,
+
+              name: databaseProduct.name,
+              description:
+                databaseProduct.description ||
+                localProduct.description,
+
+              price: Number.isFinite(databasePrice)
+                ? databasePrice
+                : localProduct.price,
+
+              sku: databaseProduct.product_code,
+
+              variants: productVariants,
+              availableSizes,
+              availableColours,
+
+              stockCount: totalStock,
+              demoStock: 'Live inventory',
+            };
+
+            return [mappedProduct];
+          }
+        );
+
+        if (isMounted) {
+          // Use matching database products when available.
+          // Otherwise retain the prototype catalogue.
+          setStoreProducts(
+            mappedProducts.length > 0
+              ? mappedProducts
+              : PRODUCTS
+          );
+        }
+      } catch (error) {
+        console.error(
+          'Failed to load Supabase catalogue:',
+          error
+        );
+
+        // Keep the demonstration storefront working if
+        // Supabase cannot be reached.
+        if (isMounted) {
+          setStoreProducts(PRODUCTS);
+        }
+      }
+    };
+
+    loadCatalogue();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Scroll to top on page navigation.
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [activePage, selectedProductId]);
 
-  // Global hotkey: press '/' to open search from anywhere
+  // Global hotkey: press '/' to open search from anywhere.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (
@@ -67,7 +267,9 @@ function AppContent() {
     };
 
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+
+    return () =>
+      window.removeEventListener('keydown', handleKeyDown);
   }, [isSearchOpen]);
 
   const handleNavigate = (
@@ -91,7 +293,9 @@ function AppContent() {
     }
 
     if (page === 'collections') {
-      setSelectedCollectionId(params?.collection || 'mnc-essentials');
+      setSelectedCollectionId(
+        params?.collection || 'mnc-essentials'
+      );
     } else if (params?.collection) {
       setSelectedCollectionId(params.collection);
     }
@@ -105,14 +309,15 @@ function AppContent() {
   };
 
   const currentProduct =
-    PRODUCTS.find((product) => product.id === selectedProductId) ||
-    PRODUCTS[0];
+    storeProducts.find(
+      (product) => product.id === selectedProductId
+    ) || storeProducts[0];
 
   const handleOpenCheckout = () => {
     setActivePage('checkout');
   };
 
-  // Save the order snapshot before clearing the shopping bag
+  // Save the order snapshot before clearing the shopping bag.
   const handleSubmitOrder = (customerDetails: CustomerDetails) => {
     if (items.length === 0) return;
 
@@ -150,7 +355,7 @@ function AppContent() {
       <main className="flex-1">
         {activePage === 'home' && (
           <Home
-            products={PRODUCTS}
+            products={storeProducts}
             collections={COLLECTIONS}
             onSelectProduct={handleSelectProduct}
             onNavigate={handleNavigate}
@@ -159,7 +364,7 @@ function AppContent() {
 
         {activePage === 'shop' && (
           <Shop
-            products={PRODUCTS}
+            products={storeProducts}
             onSelectProduct={handleSelectProduct}
             initialCategory={selectedCategory}
           />
@@ -168,7 +373,7 @@ function AppContent() {
         {activePage === 'collections' && (
           <Collections
             collections={COLLECTIONS}
-            products={PRODUCTS}
+            products={storeProducts}
             onSelectProduct={handleSelectProduct}
             selectedCollectionId={selectedCollectionId}
             onNavigate={handleNavigate}
@@ -178,7 +383,7 @@ function AppContent() {
         {activePage === 'product-detail' && currentProduct && (
           <ProductDetail
             product={currentProduct}
-            allProducts={PRODUCTS}
+            allProducts={storeProducts}
             onSelectProduct={handleSelectProduct}
             onBack={() => setActivePage('shop')}
             onOpenSizeGuide={() => setIsSizeGuideOpen(true)}
@@ -228,6 +433,7 @@ function AppContent() {
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
         onSelectProduct={handleSelectProduct}
+        products={storeProducts}
       />
 
       {/* Cart Drawer */}

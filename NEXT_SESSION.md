@@ -1,75 +1,41 @@
-# MNC — NEXT DEVELOPMENT SESSION BRIEF
+# MancyStore — Current Engineering Handoff
 
-This document serves as the immediate handoff instruction for the next engineering or development session. Read this file first when resuming work on the MNC project.
+Last verified: 2026-12-16. Read this current snapshot before continuing. Historical phase-2 notes remain in `DEVELOPMENT_PROGRESS.md`.
 
----
+## Current state
 
-## 1. CURRENT PROJECT SNAPSHOT
+- Branch: `phase-4-frontend-backend-integration` (local only; no upstream configured).
+- Supabase production project: `ipnfdutehvbettrjtjio` (`ACTIVE_HEALTHY`). Do not expose or copy credentials.
+- Production `create-payment` and `confirm-payment` are active version 4, JWT verification enabled, and return HTTP 503 without changing payment/order data.
+- The production migration history lists the four local migration versions. `create_order_with_stock_reservation` cannot be executed by `anon` or `authenticated`; service-role access is retained.
+- Production product, variant and profile tables are empty. Existing orders remain; no customer fields were read in the latest review.
+- Store purchases, add-to-cart and checkout remain disabled.
+- `/#/admin` now hosts a local sign-in/admin-role gate. It verifies the Supabase user and `is_admin()` result. No account is provisioned and the page does not manage orders.
+- Local Billplz creation and signed callback files exist, but the webhook is not deployed. The account-dependent Billplz credentials and sandbox validation remain outstanding.
+- Latest checks: `npm.cmd run test:payment-security` passed (4/4); `npm.cmd run lint` passed; `npm.cmd run build` passed.
 
-- **Brand & Project**: MNC (`MancyStore-Development`)
-- **Active Development Phase**: **Phase 2 — Product Development & Catalog Architecture** (**COMPLETE & VERIFIED**)
-- **Last Completed Milestones**:
-  - **Milestone 2.1**: Dual-Mode Cart Architecture & Interactive Shopping Bag (**COMPLETE & VERIFIED**)
-  - **Milestone 2.2**: Product Variant & Inventory Linkage (**COMPLETE & VERIFIED**)
-  - **Milestone 2.3**: Catalogue Filtering Harmonization (**COMPLETE & VERIFIED**)
-  - **Milestone 2.4**: Tooling Cleanliness & Zero-Warning Vite Builds (**COMPLETE & VERIFIED**)
-- **Current Git Branch**: `phase-2-product-development` (tracking `origin/phase-2-product-development`)
-- **Latest Verified Build Status**:
-  - `npm run lint` (`tsc --noEmit`): **PASSED** (0 errors)
-  - `npm run build` (`vite build`): **PASSED** (1.02s build time, **0 errors, 0 warnings**, clean `dist/` bundle)
-  - Asset Integrity: **PASSED** (23/23 static assets verified present on disk)
-  - Hover Bugfix: **RESOLVED** (`ProductCard.tsx` and `ImageWithFallback.tsx` stabilized)
+## Working-tree safety
 
----
+The working tree contains pre-existing modified and untracked files, backups and notes. Preserve all of them. Do not reset, clean, stash, switch branches, commit or push unless the owner separately instructs it.
 
-## 2. WORK IN PROGRESS (VERIFIED IN WORKING TREE)
+## Next tasks, in order
 
-All Phase 2 milestones are fully implemented and verified in the local working tree:
-1. `src/config/storefront.config.ts`: Added dual-mode architecture (`mode: 'DEMONSTRATION' | 'PREVIEW' | 'PRODUCTION'`).
-2. `src/context/CartContext.tsx`: Fully functional `addToCart`, quantity stepper, compound key deduplication, and `localStorage` persistence.
-3. `src/components/CartDrawer.tsx`: Fully functional slide-out bag with free shipping tracker, quantity steppers, and demonstration checkout button.
-4. `src/pages/Cart.tsx`: 12-column order review table with quantity steppers, shipping calculation, and simulated checkout button.
-5. `src/pages/ProductDetail.tsx`: Dynamic variant SKU display, stock count disclosures, out-of-stock disabled states, quantity selector, "Add to Bag" button with feedback, mobile bottom sticky bar, and macro lightbox.
-6. `src/data/products.ts`: Populated `variants: ProductVariant[]` across all 6 garments with dedicated SKUs and stock counts.
-7. `src/components/ProductGrid.tsx`: Harmonized category filters with all 5 domain categories.
-8. `src/components/Navbar.tsx`: Restored `ShoppingBag` button with dynamic `totalItems` counter badge.
-9. `src/App.tsx`: Re-mounted `DemonstrationCheckoutModal.tsx`.
-10. `vite.config.ts`: Cleanly resolved `__dirname` warning with `import.meta.dirname`.
+1. Complete the schema-only baseline export and verify backup/PITR and a separate-project restore rehearsal before any production DDL.
+2. Implement and test verified guest order claims using single-use, expiring proofs; leave existing orders unclaimed until their owners prove email control.
+3. Provision the first admin through a controlled Supabase owner workflow; never permit public role assignment.
+4. Complete Billplz sandbox configuration and lifecycle verification after merchant registration; do not deploy the local webhook or enable checkout until tested.
+5. Obtain approved catalog/inventory and official assets, select a domain/host, complete browser and end-to-end checks, then prepare release review.
 
----
+## Current blockers
 
-## 3. EXACT NEXT TASK: PHASE 2 COMMIT & PREPARATION FOR PHASE 3
+- Billplz merchant account, collection and X Signature credentials are not available.
+- No admin profile is provisioned.
+- The remote product and variant catalog is empty; no approved launch inventory has been provided.
+- Netlify is recommended for hosting, but provider and production domain are not selected; production release authorization has not been confirmed.
 
-### Goal
-Stage and commit the verified Phase 2 product architecture enhancements to the local branch `phase-2-product-development`. Then prepare for Phase 3 commercial assets and payment integration.
-
-### Proposed Git Commit Command
-```powershell
-git add .
-git commit -m "feat(phase-2): complete product architecture, variant linkage, dual-mode cart, and documentation baseline"
-```
-
----
-
-## 4. VERIFICATION COMMANDS
-
-Run the following commands in sequence to verify all work:
+## Verification commands
 
 ```powershell
-# 1. Verify TypeScript static types
-npm run lint
-
-# 2. Verify production bundler and asset hashing
-npm run build
-
-# 3. Start local development server to test interactions in browser
-npm run dev
+npm.cmd run lint
+npm.cmd run build
 ```
-
----
-
-## 5. GIT SAFETY REMINDER
-
-- Never run `git reset --hard`.
-- Never force-push (`git push --force`).
-- When pushing to GitHub remote, ensure the authenticated account has write permissions to `mancystore/mancystore` (or configure a Personal Access Token / SSH key for repository owner `mancystore`).

@@ -1,5 +1,7 @@
 # MNC — MASTER PROJECT CONTEXT & SOURCE OF TRUTH
 
+> **Current verified state (2026-12-16):** This project has progressed beyond the historical prototype details below. The active local branch is `phase-4-frontend-backend-integration`. Supabase is connected to a production project; deployed mock payment functions are contained, public order creation is restricted, and storefront purchasing remains disabled. See `NEXT_SESSION.md` and the current execution section in `DEVELOPMENT_PROGRESS.md` for the operational source of truth. No customer payment data should be copied into this file.
+
 ---
 
 ## 1. PROJECT IDENTITY
@@ -10,7 +12,7 @@
 - **Repository Owner**: mancystore
 - **GitHub Repository**: [https://github.com/mancystore/mancystore.git](https://github.com/mancystore/mancystore.git)
 - **Local Working Directory**: `MancyStore-Development`
-- **Current Development Branch**: `phase-2-product-development` (tracking `origin/phase-2-product-development`)
+- **Current Development Branch (historical value superseded)**: `phase-4-frontend-backend-integration`
 - **Default Remote Branch**: `main`
 - **Origin & Location**: Kuala Lumpur, Malaysia (with international DTC vision)
 - **Primary Store Currency**: Malaysian Ringgit (`MYR` / `RM`)
@@ -74,7 +76,7 @@
 
 ## 5. CURRENT DEVELOPMENT PHASE
 
-**Phase 2: Product Development & Catalog Architecture**
+**Current execution: production safety and payment integration (historical narrative below is superseded by `DEVELOPMENT_PROGRESS.md`)**
 
 The project completed its foundational scaffolding (**Phase 1**) and is actively refining product domain models, variant inventory structures, textile specifications, and storefront operating modes (**Phase 2**).
 

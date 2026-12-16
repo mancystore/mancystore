@@ -1,5 +1,53 @@
 # MNC — DEVELOPMENT PROGRESS & VERIFIED HISTORY
 
+## 0. Current Production Execution Status (Verified 2026-12-16)
+
+### Owner decisions and active blockers
+
+- Local branch naming is aligned to the active implementation: `phase-4-frontend-backend-integration`. The existing branch history and current working tree are kept intact; no remote branch was created or changed.
+- Customer checkout remains guest checkout; customer history should be enabled through an email-verified, single-use order claim flow. Existing orders stay unclaimed until their owners prove control of the order email. This is a design decision; the flow is not implemented or deployed.
+- Use a business-approved CSV as the source of product names, prices, variants, official asset approvals, and physically verified stock. `catalog-import-template.csv` is header-only. Prototype catalog data is not production input.
+- Recommended hosting is Netlify for the Vite SPA, beginning on Free only while usage stays within its commercial-use allowance and with no automatic paid usage; upgrade after an owner-approved budget. Production domain remains undecided. See `DEPLOYMENT.md`.
+- The Supabase MCP connector does not expose an Auth invite-user operation. The connected browser was not signed into the Supabase Dashboard, so the initial admin invitation was not sent. No credentials were requested or used.
+- `supabase/REMOTE_SCHEMA_INVENTORY.md` records the schema-only baseline findings; no database writes or migrations were made for this update. Current MCP reads confirm four remote migration versions match the four local migration files. The earlier “zero applied” report is stale or came from a different/unlinked CLI target; its exact cause remains unverified. The CLI could not run because its wrapper/telemetry writes were blocked by environment permissions.
+
+| Directive phase | Status | Evidence and remaining acceptance work |
+|---|---|---|
+| 1. Foundation & architecture | **In Progress — baseline gap found** | Production history lists all four local migration versions, but the migration folder lacks the core-table bootstrap schema and configured seed file. Full definition-level drift review and a safe baseline remain. |
+| 2. Backend integrity & security | **In Progress — containment complete** | Deployed `create-payment` and `confirm-payment` are version 4, require JWTs, and return 503 without changing payment state. Direct public execution of `create_order_with_stock_reservation` is revoked. Local Billplz callback parsing is hardened and unit-tested; real gateway lifecycle and end-to-end security validation remain unshipped. |
+| 3. Order & inventory lifecycle | **In Progress** | Existing reservation and atomic confirmation routines exist. No live sale tests were run. Remote product and variant tables currently contain no rows; inventory/order lifecycle acceptance remains unverified. |
+| 4. Frontend & backend integration | **In Progress** | Added hash route `/#/admin` and fail-closed Supabase sign-in/admin-role gate. No admin account is provisioned; the page does not expose order/customer data. Public purchasing and checkout remain disabled. |
+| 5. Testing & QA | **In Progress** | `npm.cmd run test:payment-security`, `npm.cmd run lint` and `npm.cmd run build` passed on 2026-12-16. Edge runtime integration, authorization, inventory concurrency and end-to-end scenarios remain untested. |
+| 6. Production preparation | **Blocked** | No Billplz account credentials, approved production catalog/inventory, admin profile, or selected hosting/domain. Netlify is recommended but not configured. No production application deployment was made in this milestone. |
+| 7. Production launch | **Not Started** | Requires all preceding acceptance criteria and explicit approval for live payment processing. |
+
+### Verified Changes This Milestone
+
+- Added `src/pages/AdminAccess.tsx`; added `/#/admin` route selection in `src/App.tsx`.
+- Admin access requires server-verified Supabase identity and `public.is_admin() === true`; errors or missing role deny access.
+- Re-verified Supabase project `ipnfdutehvbettrjtjio` is `ACTIVE_HEALTHY`. Remote migration history contains `20261216073903`, `20261216074037`, `20261216074209`, and `20261216085048`.
+- Re-verified both deployed payment stubs are active version 4 with JWT verification enabled. Their request handlers return 503 and perform no database writes.
+- Remote schema inspection returned aggregate row counts only; no customer details or payment records were read. `products`, `product_variants`, and `profiles` currently contain zero rows.
+- Hardened local Billplz callback input with a 16 KiB streaming cap, 32-parameter cap and duplicate-name rejection (case-insensitive). Added four isolated security utility tests.
+- No remote database records/schema or deployed Edge Functions/configuration were changed during this milestone. Local migration and function source files are versioned here for traceability; they were not applied or deployed as part of this update.
+
+### Checks
+
+- `npm.cmd run lint` — passed (`tsc --noEmit`, exit 0).
+- `npm.cmd run build` — passed (Vite 8.3.8, 1732 modules, exit 0).
+- `npm.cmd run test:payment-security` — passed (4 tests: HMAC canonicalization, digest comparison, duplicate callback keys and streaming body limit).
+- Full Edge Function/runtime integration, browser authorization, database concurrency and Billplz sandbox scenarios — not run; no Billplz account or admin profile is provisioned, and no production orders were used for testing.
+
+### Next Execution Tasks
+
+1. Obtain a schema-only export and complete object-by-object baseline comparison; verify backup/PITR and restore rehearsal before any DDL. Review the broad event-trigger function EXECUTE ACL separately.
+2. Finish local Billplz integration hardening and runtime-level tests without deploying or invoking production payments.
+3. Provision the initial admin using the Supabase Dashboard invite flow, then verify that only the invited account receives the admin profile role.
+4. Add email-verified single-use guest order claims with hashed, expiring claim tokens and authorization tests; keep existing orders unclaimed until proof of email ownership.
+5. Load only owner-approved product, variant and stock records from the header-only template before considering checkout enablement.
+6. Register Billplz, configure sandbox secrets, then run sandbox payment and callback verification.
+7. Confirm the final custom domain, configure Auth redirect allowlists, and deploy only after acceptance checks; obtain separate approval before switching to live payments.
+
 ---
 
 ## 1. VERIFIED COMMIT HISTORY

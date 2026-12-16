@@ -6,7 +6,7 @@
 
 MNC is engineered as a lean, responsive Single Page Application (SPA) built with **React 19**, **TypeScript**, **Vite**, and **Tailwind CSS v4**. It utilizes a decoupled, component-driven architecture designed to balance luxury editorial storytelling with e-commerce usability.
 
-The application operates without an external routing library (such as `react-router-dom`), relying instead on a centralized state-driven view controller in `src/App.tsx`. This avoids client-side history desynchronization in prototype and embedded sandbox environments while keeping the production JavaScript bundle under 95 kB (gzipped).
+The storefront uses a centralized state-driven view controller in `src/App.tsx` rather than a routing package. The restricted admin screen is a hash route (`/#/admin`) so it works on static SPA hosting without a path rewrite. At the latest 2026-12-16 build, the main JavaScript asset is 494.62 kB (140.90 kB gzip); the former sub-95-kB gzip target is not currently met.
 
 ---
 
@@ -63,15 +63,15 @@ graph TD
 sequenceDiagram
     autonumber
     participant App as App.tsx (State Router)
-    participant Data as src/data/ (products.ts & collections.ts)
+    participant Data as Supabase catalogue + local approved asset registry
     participant Assets as src/config/assets.ts (Registry)
     participant Page as Active Page (Shop / Collections / PDP)
     participant Cart as CartContext.tsx (Global State)
     participant Storage as LocalStorage (Browser Cache)
 
     Note over App,Data: 1. Application Initialization
-    App->>Data: Imports PRODUCTS and COLLECTIONS
-    Data->>Assets: Resolves image URLs through Vite asset loader
+    App->>Data: Fetch active, approved products and active variants
+    Data->>Assets: Match product codes to approved local presentation assets
     App->>Page: Passes down product and collection props
     
     Note over Page,Cart: 2. Browsing & User Interaction
@@ -80,7 +80,7 @@ sequenceDiagram
     App->>Page: Renders ProductDetail with selected garment data
     
     Note over Cart,Storage: 3. Shopping Bag State Flow
-    Cart->>Storage: Hydrates items from 'mnc_streetwear_cart_demo'
+    Cart->>Storage: Hydrates local cart state
     Page->>Cart: addToCart(garment, quantity)
     Cart->>Cart: Computes subtotal, items count & validates schema
     Cart->>Storage: Persists serialized cart state to LocalStorage
@@ -98,6 +98,14 @@ The application uses an explicit, lightweight page controller managed in `src/Ap
 - **Product Selection**: `handleSelectProduct(productId: string)` sets `selectedProductId` and switches `activePage` to `'product-detail'`.
 - **Scroll Memory**: A `useEffect` hook triggers `window.scrollTo({ top: 0, behavior: 'smooth' })` on every route or product transition.
 - **Global Search Shortcut**: A key listener mounts on `window` listening for `/` to immediately focus and open `SearchModal.tsx`.
+
+### Restricted Admin Access Route (Verified 2026-12-16)
+
+- The admin access page is served at `/#/admin` through the existing hash-based SPA deployment, so it does not require a server rewrite.
+- `src/pages/AdminAccess.tsx` uses Supabase email/password sign-in, then calls `auth.getUser()` and the server-side `public.is_admin()` function. Authorization errors fail closed.
+- No public sign-up or role assignment is exposed by the page. The production `profiles` table currently has no rows, so no account is presently authorized.
+- This client route gates the admin UI only. Protected records remain governed by database RLS and `is_admin()`; the page does not yet expose orders or customer data.
+- Public storefront views remain separate from the restricted route. Purchase and checkout controls remain disabled until the production catalog, inventory, and verified payment flow are ready.
 
 ---
 
@@ -188,4 +196,5 @@ export interface CartItem {
 ### Storefront Configuration Gating (`src/config/storefront.config.ts`)
 The cart system is governed by a central toggle:
 - When `STOREFRONT_CONFIG.mode === 'PREVIEW'`, cart modifications are locked to prevent visitors from treating prototype data as real stock.
-- When `STOREFRONT_CONFIG.mode === 'PRODUCTION'` or `DEMONSTRATION`, full `addToCart`, quantity modification, item removal, and checkout flows operate locally.
+- The current mode is `PRODUCTION`, while `allowPurchases`, `allowAddToCart`, `allowCheckout` and `allowCartQuantityChanges` are all false. Cart and checkout UI remain closed until approved products/stock and verified payment processing are ready.
+- Orders are created through Supabase's `create_order_with_stock_reservation` RPC when checkout is enabled. Its direct execution is currently revoked from `anon` and `authenticated` while the storefront is closed.

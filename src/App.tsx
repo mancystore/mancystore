@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 
 import { CartProvider } from './context/CartContext';
 import { useCart } from './hooks/useCart';
@@ -23,17 +23,24 @@ import { SearchModal } from './components/SearchModal';
 import { CartDrawer } from './components/CartDrawer';
 import { SizeGuideModal } from './components/SizeGuideModal';
 
-import { Home } from './pages/Home';
-import { Shop } from './pages/Shop';
-import { Collections } from './pages/Collections';
-import { ProductDetail } from './pages/ProductDetail';
-import { About } from './pages/About';
-import { Cart } from './pages/Cart';
-import { Checkout, CustomerDetails } from './pages/Checkout';
-import { OrderConfirmation } from './pages/OrderConfirmation';
+const Home = lazy(() => import('./pages/Home').then((module) => ({ default: module.Home })));
+const Shop = lazy(() => import('./pages/Shop').then((module) => ({ default: module.Shop })));
+const Collections = lazy(() => import('./pages/Collections').then((module) => ({ default: module.Collections })));
+const ProductDetail = lazy(() => import('./pages/ProductDetail').then((module) => ({ default: module.ProductDetail })));
+const About = lazy(() => import('./pages/About').then((module) => ({ default: module.About })));
+const Cart = lazy(() => import('./pages/Cart').then((module) => ({ default: module.Cart })));
+const Checkout = lazy(() => import('./pages/Checkout').then((module) => ({ default: module.Checkout })));
+const OrderConfirmation = lazy(() => import('./pages/OrderConfirmation').then((module) => ({ default: module.OrderConfirmation })));
+const AdminAccess = lazy(() => import('./pages/AdminAccess').then((module) => ({ default: module.AdminAccess })));
+
+import type { CustomerDetails, OrderCreationResult } from './pages/Checkout';
 
 interface CompletedOrder {
+  orderId: string;
   orderNumber: string;
+  trackingToken: string;
+  stockReservationStatus: string;
+  stockReservationExpiresAt: string;
   customerDetails: CustomerDetails;
   items: CartItem[];
   subtotal: number;
@@ -61,6 +68,10 @@ interface DatabaseVariant {
 function AppContent() {
   const { items, subtotal, clearCart } = useCart();
 
+  const [isAdminRoute, setIsAdminRoute] = useState(
+    () => window.location.hash === '#/admin'
+  );
+
   const [activePage, setActivePage] = useState<string>('home');
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<ProductCategory>('All');
@@ -73,10 +84,21 @@ function AppContent() {
 
   // Active storefront catalogue.
   // Starts with local prototype products until Supabase data is loaded.
-  const [storeProducts, setStoreProducts] = useState<Product[]>(PRODUCTS);
+  const [storeProducts, setStoreProducts] = useState<Product[]>([]);
+
+  useEffect(() => {
+    const syncRoute = () => {
+      setIsAdminRoute(window.location.hash === '#/admin');
+    };
+
+    window.addEventListener('hashchange', syncRoute);
+    return () => window.removeEventListener('hashchange', syncRoute);
+  }, []);
 
   // Load approved and active products from Supabase.
   useEffect(() => {
+    if (isAdminRoute) return;
+
     let isMounted = true;
 
     const loadCatalogue = async () => {
@@ -101,7 +123,7 @@ function AppContent() {
         // contains no publicly available products.
         if (approvedProducts.length === 0) {
           if (isMounted) {
-            setStoreProducts(PRODUCTS);
+            setStoreProducts([]);
           }
           return;
         }
@@ -136,8 +158,12 @@ function AppContent() {
                 product.sku === databaseProduct.product_code
             );
 
-            // Skip products without local presentation data.
-            if (!localProduct) {
+            // Only publish products with officially approved presentation assets.
+            if (
+              !localProduct ||
+              localProduct.imageSet?.isOfficialApproved !== true ||
+              localProduct.imageSet?.status !== 'OFFICIAL_APPROVED'
+            ) {
               return [];
             }
 
@@ -221,7 +247,7 @@ function AppContent() {
           setStoreProducts(
             mappedProducts.length > 0
               ? mappedProducts
-              : PRODUCTS
+              : []
           );
         }
       } catch (error) {
@@ -233,7 +259,7 @@ function AppContent() {
         // Keep the demonstration storefront working if
         // Supabase cannot be reached.
         if (isMounted) {
-          setStoreProducts(PRODUCTS);
+          setStoreProducts([]);
         }
       }
     };
@@ -243,7 +269,7 @@ function AppContent() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [isAdminRoute]);
 
   // Scroll to top on page navigation.
   useEffect(() => {
@@ -313,19 +339,42 @@ function AppContent() {
       (product) => product.id === selectedProductId
     ) || storeProducts[0];
 
+  const handleContinueShopping = () => {
+    setCompletedOrder(null);
+    setActivePage('shop');
+  };
+
   const handleOpenCheckout = () => {
     setActivePage('checkout');
   };
 
   // Save the order snapshot before clearing the shopping bag.
-  const handleSubmitOrder = (customerDetails: CustomerDetails) => {
+  const handleSubmitOrder = (
+    customerDetails: CustomerDetails,
+    orderResult: OrderCreationResult
+  ) => {
     if (items.length === 0) return;
 
+    if (
+      !orderResult?.success ||
+      !orderResult.order_id ||
+      !orderResult.order_number
+    ) {
+      console.error('Invalid database order result:', orderResult);
+      return;
+    }
+
     const order: CompletedOrder = {
-      orderNumber: `MNC-${Date.now().toString().slice(-8)}`,
+      orderId: orderResult.order_id,
+      orderNumber: orderResult.order_number,
+      trackingToken: orderResult.tracking_token,
+      stockReservationStatus:
+        orderResult.stock_reservation_status,
+      stockReservationExpiresAt:
+        orderResult.stock_reservation_expires_at,
       customerDetails,
       items: [...items],
-      subtotal,
+      subtotal: Number(orderResult.subtotal),
     };
 
     setCompletedOrder(order);
@@ -333,10 +382,13 @@ function AppContent() {
     setActivePage('order-confirmation');
   };
 
-  const handleContinueShopping = () => {
-    setCompletedOrder(null);
-    setActivePage('shop');
-  };
+  if (isAdminRoute) {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-[#F5F4F0]" role="status">Loading secure access…</div>}>
+        <AdminAccess />
+      </Suspense>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F5F4F0] text-[#111111]">
@@ -353,6 +405,13 @@ function AppContent() {
 
       {/* Main Content Area */}
       <main className="flex-1">
+        <Suspense fallback={
+          <div className="min-h-[50vh] flex items-center justify-center" role="status" aria-live="polite">
+            <span className="text-xs font-mono uppercase tracking-widest text-[#858585]">
+              Loading MNC
+            </span>
+          </div>
+        }>
         {activePage === 'home' && (
           <Home
             products={storeProducts}
@@ -413,13 +472,18 @@ function AppContent() {
 
         {activePage === 'order-confirmation' && completedOrder && (
           <OrderConfirmation
-            orderNumber={completedOrder.orderNumber}
-            customerDetails={completedOrder.customerDetails}
-            items={completedOrder.items}
-            subtotal={completedOrder.subtotal}
-            onContinueShopping={handleContinueShopping}
-          />
+          orderId={completedOrder.orderId}
+          trackingToken={completedOrder.trackingToken}
+          orderNumber={completedOrder.orderNumber}
+          stockReservationStatus={completedOrder.stockReservationStatus}
+          stockReservationExpiresAt={completedOrder.stockReservationExpiresAt}
+          customerDetails={completedOrder.customerDetails}
+          items={completedOrder.items}
+          subtotal={completedOrder.subtotal}
+          onContinueShopping={handleContinueShopping}
+        />
         )}
+        </Suspense>
       </main>
 
       {/* Global Footer */}

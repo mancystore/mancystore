@@ -7,7 +7,6 @@ import {
   Minus,
   Trash2,
   ArrowRight,
-  Eye,
   ShieldAlert,
 } from 'lucide-react';
 
@@ -37,9 +36,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     closeCartDrawer,
   } = useCart();
 
-  const isStrictPreview =
-    STOREFRONT_CONFIG.mode === 'PREVIEW' &&
-    !STOREFRONT_CONFIG.allowAddToCart;
+  const isPurchasingDisabled =
+    !STOREFRONT_CONFIG.allowPurchases ||
+    !STOREFRONT_CONFIG.allowAddToCart ||
+    !STOREFRONT_CONFIG.allowCheckout;
 
   const canChangeCart =
     STOREFRONT_CONFIG.allowCartQuantityChanges;
@@ -97,8 +97,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 id="cart-drawer-title"
                 className="font-display font-bold uppercase tracking-wider text-sm text-[#111111]"
               >
-                {isStrictPreview
-                  ? 'Storefront Preview'
+                {isPurchasingDisabled
+                  ? 'Purchasing Unavailable'
                   : `Shopping Bag (${totalItems})`}
               </h3>
             </div>
@@ -113,15 +113,15 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             </button>
           </div>
 
-          {/* Strict Preview Mode */}
-          {isStrictPreview ? (
+          {/* Purchase availability notice */}
+          {isPurchasingDisabled ? (
             <div className="flex-1 flex flex-col items-center justify-center text-center px-8 py-12 overflow-y-auto">
               <div className="w-16 h-16 flex items-center justify-center border border-[#111111]/15 bg-[#EAE8E2] mb-6">
-                <Eye className="w-7 h-7 text-[#111111] stroke-[1.3]" />
+                <ShieldAlert className="w-7 h-7 text-[#111111] stroke-[1.3]" />
               </div>
 
               <span className="text-[10px] font-mono uppercase tracking-[0.25em] text-[#858585] mb-3">
-                MNC / PREVIEW MODE
+                MNC / SHOPPING STATUS
               </span>
 
               <h4 className="text-lg font-display font-bold uppercase tracking-wide text-[#111111] mb-3">
@@ -129,9 +129,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               </h4>
 
               <p className="text-xs leading-relaxed text-[#777777] max-w-xs">
-                You are viewing a prototype storefront. Products,
-                prices, and specifications are for design preview only.
-                Shopping and checkout are currently disabled.
+                Online purchasing is temporarily unavailable. Please check back when our products and checkout service are ready.
               </p>
 
               <div className="w-full border-t border-[#111111]/10 mt-8 pt-6">
@@ -145,9 +143,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
                 <div className="bg-[#EAE8E2] border border-[#111111]/10 p-3 text-left">
                   <p className="text-[10px] leading-relaxed text-[#777777]">
-                    All displayed products are prototype concepts.
-                    Final product details, pricing, and availability
-                    will be announced prior to commercial drop.
+                    Our online shopping service is currently unavailable.
                   </p>
                 </div>
               </div>
@@ -280,7 +276,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
           {/* Footer */}
           <div className="p-5 bg-[#EAE8E2] border-t border-[#111111]/10 space-y-3">
-            {isStrictPreview ? (
+            {isPurchasingDisabled ? (
               <Button
                 variant="primary"
                 fullWidth
@@ -354,7 +350,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   <ShieldAlert className="w-3 h-3 text-[#9A9A91]" />
 
                   <span>
-                    Demonstration Sandbox · All Prices in MYR
+                    All prices shown in MYR
                   </span>
                 </div>
               </>

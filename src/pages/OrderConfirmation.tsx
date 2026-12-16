@@ -1,5 +1,4 @@
 
-import React from 'react';
 import {
   CheckCircle2,
   ArrowRight,
@@ -17,7 +16,11 @@ import { CartItem } from '../types/product';
 import { CustomerDetails } from './Checkout';
 
 interface OrderConfirmationProps {
+  orderId: string;
+  trackingToken: string;
   orderNumber: string;
+  stockReservationStatus: string;
+  stockReservationExpiresAt: string;
   customerDetails: CustomerDetails;
   items: CartItem[];
   subtotal: number;
@@ -26,6 +29,8 @@ interface OrderConfirmationProps {
 
 export function OrderConfirmation({
   orderNumber,
+  stockReservationStatus,
+  stockReservationExpiresAt,
   customerDetails,
   items,
   subtotal,
@@ -33,6 +38,25 @@ export function OrderConfirmation({
 }: OrderConfirmationProps) {
   const formatPrice = (price: number) =>
     `RM ${price.toFixed(2)}`;
+
+  const formatExpiry = (value: string) => {
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+      return 'Expiry information unavailable';
+    }
+
+    return date.toLocaleString('en-MY', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: 'Asia/Kuala_Lumpur',
+    });
+  };
+
+  const reservationLabel =
+    stockReservationStatus === 'reserved'
+      ? 'Reserved'
+      : stockReservationStatus.replaceAll('_', ' ');
 
   return (
     <section className="min-h-screen bg-[#F5F4F0] px-5 py-16 md:px-10">
@@ -53,25 +77,59 @@ export function OrderConfirmation({
           </h1>
 
           <p className="mx-auto max-w-lg text-sm leading-6 text-neutral-600">
-            Your demonstration order has been recorded for preview.
-            No payment has been processed.
+            Your order has been received and is awaiting payment. Online payment is temporarily unavailable; no payment has been processed or confirmed.
           </p>
         </div>
 
-        {/* Demo Notice */}
-        <div className="mb-8 border border-neutral-300 bg-white p-5">
-          <div className="flex items-start gap-3">
-            <Package className="mt-0.5 shrink-0" size={19} />
+        {/* Order Status */}
+        <div className="mb-8 border border-neutral-300 bg-white p-6">
+          <div className="mb-5 flex items-center gap-3">
+            <Package size={20} />
+            <h2 className="text-sm font-semibold uppercase tracking-widest">
+              Order status
+            </h2>
+          </div>
 
-            <div>
-              <h2 className="mb-1 text-sm font-semibold">
-                Demonstration order only
-              </h2>
+          <div className="space-y-5">
+            <div className="flex flex-col justify-between gap-2 sm:flex-row">
+              <div>
+                <p className="text-sm font-medium">Stock reservation</p>
+                <p className="mt-1 text-xs text-neutral-500">
+                  {stockReservationStatus === 'reserved'
+                    ? `Reserved until ${formatExpiry(stockReservationExpiresAt)}`
+                    : 'Stock reservation is not confirmed.'}
+                </p>
+              </div>
 
-              <p className="text-xs leading-5 text-neutral-600">
-                This storefront currently operates in demonstration mode.
-                No real payment, shipment, or fulfilment has been initiated.
-              </p>
+              <span className="text-sm font-semibold capitalize">
+                {reservationLabel}
+              </span>
+            </div>
+
+            <div className="flex flex-col justify-between gap-2 border-t border-neutral-200 pt-4 sm:flex-row">
+              <div>
+                <p className="text-sm font-medium">Payment</p>
+                <p className="mt-1 text-xs text-neutral-500">
+                  No payment has been processed.
+                </p>
+              </div>
+
+              <span className="text-sm font-semibold">
+                Awaiting payment
+              </span>
+            </div>
+
+            <div className="flex flex-col justify-between gap-2 border-t border-neutral-200 pt-4 sm:flex-row">
+              <div>
+                <p className="text-sm font-medium">Shipping</p>
+                <p className="mt-1 text-xs text-neutral-500">
+                  Shipment has not been confirmed.
+                </p>
+              </div>
+
+              <span className="text-sm font-semibold">
+                Unconfirmed
+              </span>
             </div>
           </div>
         </div>
@@ -211,6 +269,22 @@ export function OrderConfirmation({
             </div>
           </div>
         </div>
+        {/* Stage 1 payment containment */}
+        {stockReservationStatus === 'reserved' && (
+          <div
+            className="mb-8 border border-amber-300 bg-amber-50 p-6"
+            role="status"
+            aria-live="polite"
+          >
+            <h2 className="mb-2 text-sm font-semibold uppercase tracking-widest">
+              Payment temporarily unavailable
+            </h2>
+
+            <p className="text-sm leading-6 text-neutral-700">
+              Your order remains pending payment. No payment has been initiated or confirmed, and the order will not be fulfilled until payment is verified. Please try again later or contact support.
+            </p>
+          </div>
+        )}
 
         {/* Continue Shopping */}
         <div className="text-center">

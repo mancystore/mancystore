@@ -2,7 +2,6 @@
 import React from 'react';
 import {
   ArrowLeft,
-  Eye,
   ShoppingBag,
   Plus,
   Minus,
@@ -32,95 +31,38 @@ export const Cart: React.FC<CartProps> = ({
     subtotal,
   } = useCart();
 
-  const isStrictPreview =
-    STOREFRONT_CONFIG.mode === 'PREVIEW' &&
-    !STOREFRONT_CONFIG.allowAddToCart;
+  const isPurchasingDisabled =
+    !STOREFRONT_CONFIG.allowPurchases ||
+    !STOREFRONT_CONFIG.allowAddToCart ||
+    !STOREFRONT_CONFIG.allowCheckout;
 
-  // Render Preview-Only Informational View
-  if (isStrictPreview) {
+  if (isPurchasingDisabled) {
     return (
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-20 sm:py-28">
-        <button
-          onClick={() => onNavigate('shop')}
-          className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-[#858585] hover:text-[#111111] transition-colors cursor-pointer mb-12"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          Return to Catalogue
-        </button>
-
-        <div className="text-center space-y-8">
-          <div className="w-20 h-20 bg-[#EAE8E2] border border-[#111111]/10 flex items-center justify-center mx-auto">
-            <Eye className="w-9 h-9 text-[#111111] stroke-[1.3]" />
-          </div>
-
-          <div className="space-y-3">
-            <span className="text-[10px] font-mono uppercase tracking-[0.3em] text-[#858585]">
-              MNC / STOREFRONT STATUS
-            </span>
-
-            <h1 className="text-3xl sm:text-5xl font-display font-black uppercase tracking-tight text-[#111111]">
-              Preview Experience
-            </h1>
-
-            <p className="text-sm text-[#777777] max-w-lg mx-auto leading-relaxed">
-              MNC is currently presenting its prototype storefront. Explore the collections,
-              product concepts, and proposed specifications. Purchasing is not yet available.
-            </p>
-          </div>
-
-          <div className="max-w-xl mx-auto bg-[#EAE8E2] border border-[#111111]/10 p-6 sm:p-8 text-left space-y-5">
-            <div className="flex items-center justify-between border-b border-[#111111]/10 pb-4">
-              <span className="text-[10px] font-mono uppercase tracking-widest text-[#858585]">
-                Current Mode
-              </span>
-
-              <span className="text-[10px] font-mono uppercase tracking-widest font-bold text-[#111111]">
-                {STOREFRONT_CONFIG.mode}
-              </span>
-            </div>
-
-            <div className="space-y-3">
-              <div className="flex items-start gap-3">
-                <ShoppingBag className="w-4 h-4 text-[#858585] shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-xs font-semibold text-[#111111]">
-                    Purchasing Disabled
-                  </p>
-                  <p className="text-[11px] text-[#777777] leading-relaxed mt-1">
-                    Add-to-cart and checkout functions are unavailable during this design preview.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <Eye className="w-4 h-4 text-[#858585] shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-xs font-semibold text-[#111111]">
-                    Prototype Catalogue
-                  </p>
-                  <p className="text-[11px] text-[#777777] leading-relaxed mt-1">
-                    Product imagery, prices, fabric details, and specifications are preliminary concepts subject to confirmation.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="pt-2">
-            <Button
-              variant="primary"
-              size="lg"
-              onClick={() => onNavigate('shop')}
-            >
-              Explore MNC Catalogue
-              <ArrowLeft className="w-4 h-4 ml-2 rotate-180" />
-            </Button>
-          </div>
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-20 sm:py-28 text-center space-y-6">
+        <div className="w-16 h-16 bg-[#EAE8E2] border border-[#111111]/10 flex items-center justify-center mx-auto">
+          <ShoppingBag className="w-8 h-8 text-[#9A9A91] stroke-[1.2]" />
         </div>
+
+        <div className="space-y-3">
+          <span className="text-[10px] font-mono uppercase tracking-[0.3em] text-[#858585]">
+            MNC / SHOPPING
+          </span>
+          <h1 className="text-2xl sm:text-3xl font-display font-black uppercase tracking-tight text-[#111111]">
+            Purchasing Unavailable
+          </h1>
+          <p className="text-xs sm:text-sm text-[#858585] max-w-md mx-auto leading-relaxed">
+            Online purchasing is temporarily unavailable. Please check back when our
+            products and checkout service are ready.
+          </p>
+        </div>
+
+        <Button variant="primary" size="lg" onClick={() => onNavigate('shop')}>
+          Continue Shopping
+          <ArrowRight className="w-4 h-4 ml-2 inline" />
+        </Button>
       </div>
     );
   }
-
   // Render Empty Shopping Bag View
   if (items.length === 0) {
     return (
@@ -329,11 +271,11 @@ export const Cart: React.FC<CartProps> = ({
           <div className="border-t border-[#111111]/10 pt-4 text-[11px] text-[#858585] space-y-2">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-3.5 h-3.5 text-[#111111] shrink-0" />
-              <span>Demonstration Prototype</span>
+              <span>Order Information</span>
             </div>
 
             <p className="leading-relaxed">
-              No real payments are collected. This demonstration allows testing of cart calculations, item editing, and the checkout flow.
+              Shipping and payment details will be confirmed during checkout.
             </p>
           </div>
         </div>

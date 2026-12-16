@@ -43,7 +43,7 @@ interface CartContextType {
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
-const STORAGE_KEY = 'mnc_streetwear_cart_demo';
+const STORAGE_KEY = 'mnc_storefront_cart_v1';
 
 // ============================================
 // AVAILABLE STOCK
@@ -87,7 +87,7 @@ const getCartItemAvailableStock = (
     return Math.max(0, item.availableStock ?? 0);
   }
 
-  // Prototype variants continue using local demonstration stock.
+  // Local prototype stock is retained only for non-production catalogue logic.
   return getAvailableStock(
     item.productId,
     item.size,
@@ -155,12 +155,10 @@ const isValidCartItem = (item: unknown): item is CartItem => {
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
-  const isStrictPreview =
-    STOREFRONT_CONFIG.mode === 'PREVIEW' &&
-    !STOREFRONT_CONFIG.allowAddToCart;
+  const isCartDisabled = !STOREFRONT_CONFIG.allowAddToCart;
 
   const [items, setItems] = useState<CartItem[]>(() => {
-    if (isStrictPreview) {
+    if (isCartDisabled) {
       return [];
     }
 
@@ -208,16 +206,12 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   // ============================================
 
   useEffect(() => {
-    if (isStrictPreview) {
-      setItems([]);
-      setIsCartDrawerOpen(false);
-
-      try {
-        localStorage.removeItem(STORAGE_KEY);
-      } catch {
-        // Ignore unavailable LocalStorage.
+    if (isCartDisabled) {
+      if (items.length > 0) {
+        setItems([]);
       }
 
+      setIsCartDrawerOpen(false);
       return;
     }
 
@@ -229,7 +223,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
     } catch {
       // Ignore LocalStorage quota errors.
     }
-  }, [items, isStrictPreview]);
+  }, [items, isCartDisabled]);
 
   // ============================================
   // ADD TO CART

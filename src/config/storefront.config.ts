@@ -1,14 +1,9 @@
 /**
  * MNC STOREFRONT CONFIGURATION
  *
- * Central source of truth for storefront operating mode and purchasing permissions.
- *
- * MODES:
- * - 'PREVIEW': Read-only architectural showcase. Products are prototypes, prices are indicative,
- *              purchasing is disabled, and informational prototype notices are displayed.
- * - 'DEMONSTRATION': Interactive local prototype. Visitors can select sizes/colours, add items
- *                    to the shopping bag, adjust quantities, review order summaries, and test simulated checkout.
- * - 'PRODUCTION': Live e-commerce store with real gateway payments and backend order management.
+ * Production operating mode.
+ * Purchasing remains disabled until catalogue content, payment integration,
+ * production migrations and end-to-end checks have been approved.
  */
 
 export type StorefrontMode = 'PREVIEW' | 'DEMONSTRATION' | 'PRODUCTION';
@@ -24,11 +19,11 @@ export interface StorefrontConfig {
 }
 
 export const STOREFRONT_CONFIG: StorefrontConfig = {
-  mode: 'DEMONSTRATION', // Set to DEMONSTRATION for interactive local bag & checkout testing
-  allowPurchases: true,
-  allowAddToCart: true,
-  allowCheckout: true,
-  allowCartQuantityChanges: true,
+  mode: 'PRODUCTION',
+  allowPurchases: false,
+  allowAddToCart: false,
+  allowCheckout: false,
+  allowCartQuantityChanges: false,
   showPrototypeLabels: true,
   showIndicativePrices: true,
 };

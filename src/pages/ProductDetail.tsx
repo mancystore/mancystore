@@ -586,12 +586,12 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
             ) : (
               <div className="bg-[#EAE8E2] border border-[#111111]/10 p-4 space-y-2">
                 <p className="text-[10px] font-mono uppercase tracking-widest font-bold text-[#111111]">
-                  Preview Storefront
+                  Purchasing Unavailable
                 </p>
 
                 <p className="text-xs leading-relaxed text-[#666666]">
-                  This product is a prototype concept. Purchases are currently disabled.
-                  Displayed prices and specifications are indicative and subject to confirmation.
+                  This product is not yet approved for sale. Purchases are currently disabled.
+                  Displayed prices and specifications remain indicative until officially confirmed.
                 </p>
               </div>
             )}

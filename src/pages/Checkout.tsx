@@ -41,7 +41,7 @@ interface CheckoutProps {
   onContinueShopping: () => void;
   onSubmitOrder: (
     customerDetails: CustomerDetails,
-    orderResult?: OrderCreationResult
+    orderResult: OrderCreationResult
   ) => void;
 }
 

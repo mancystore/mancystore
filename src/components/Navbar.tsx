@@ -1,6 +1,6 @@
 
 import React, { useState } from 'react';
-import { Search, ShoppingBag, Eye, Menu, X, ArrowUpRight } from 'lucide-react';
+import { Search, ShoppingBag, Menu, X, ArrowUpRight } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { BRAND_CONFIG } from '../config/brand.config';
 import { STOREFRONT_CONFIG } from '../config/storefront.config';
@@ -102,7 +102,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               aria-label={
                 STOREFRONT_CONFIG.allowAddToCart
                   ? `Shopping Bag with ${totalItems} items`
-                  : 'Open storefront preview information'
+                  : 'Open shopping bag information'
               }
               className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-[#111111] hover:opacity-80 transition-opacity cursor-pointer py-1"
             >
@@ -116,8 +116,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </>
               ) : (
                 <>
-                  <Eye className="w-4 h-4" />
-                  <span className="hidden sm:inline text-[11px]">Preview</span>
+                  <ShoppingBag className="w-4 h-4" />
+                  <span className="hidden sm:inline text-[11px]">Bag</span>
                 </>
               )}
             </button>
